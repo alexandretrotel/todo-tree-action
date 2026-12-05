@@ -1,0 +1,39 @@
+name: Lint
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  SHFMT_VERSION: v3.14.1
+
+jobs:
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Run ShellCheck
+        run: shellcheck --version && shellcheck entrypoint.sh src/*.sh
+
+  shfmt:
+    name: shfmt
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Install shfmt
+        run: |
+          curl -fsSL "https://github.com/mvdan/sh/releases/download/${SHFMT_VERSION}/shfmt_${SHFMT_VERSION}_linux_amd64" -o "$RUNNER_TEMP/shfmt"
+          chmod +x "$RUNNER_TEMP/shfmt"
+
+      - name: Check formatting
+        run: '"$RUNNER_TEMP/shfmt" --diff entrypoint.sh src/'

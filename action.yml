@@ -11,6 +11,10 @@ inputs:
     description: "GitHub token for posting comments"
     required: true
     default: ${{ github.token }}
+  version:
+    description: "todo-tree version to install (e.g. 1.1.1), or latest"
+    required: false
+    default: "latest"
   path:
     description: "Path to scan"
     required: false
@@ -52,9 +56,17 @@ inputs:
     required: false
     default: "true"
   max-annotations:
-    description: "Maximum number of annotations to show (GitHub limit is 50)"
+    description: "Maximum number of annotations to emit (GitHub shows at most 10 warnings per step)"
     required: false
-    default: "50"
+    default: "10"
+  sarif:
+    description: "Also write a SARIF file for GitHub code scanning (see the sarif-file output)"
+    required: false
+    default: "false"
+  job-summary:
+    description: "Write the TODO table to the workflow run's job summary"
+    required: false
+    default: "true"
   post-comment:
     description: "Post a summary comment on the PR"
     required: false
@@ -77,6 +89,9 @@ outputs:
   json:
     value: ${{ steps.scan.outputs.json }}
     description: "Full JSON output from todo-tree"
+  sarif-file:
+    value: ${{ steps.scan.outputs.sarif-file }}
+    description: "Path to the SARIF file, when sarif is enabled"
 
 runs:
   using: "composite"
@@ -85,6 +100,7 @@ runs:
       id: scan
       shell: bash
       env:
+        INPUT_VERSION: ${{ inputs.version }}
         INPUT_PATH: ${{ inputs.path }}
         INPUT_TAGS: ${{ inputs.tags }}
         INPUT_INCLUDE_PATTERNS: ${{ inputs.include-patterns }}
@@ -96,11 +112,19 @@ runs:
         INPUT_MAX_TODOS: ${{ inputs.max-todos }}
         INPUT_SHOW_ANNOTATIONS: ${{ inputs.show-annotations }}
         INPUT_MAX_ANNOTATIONS: ${{ inputs.max-annotations }}
+        INPUT_SARIF: ${{ inputs.sarif }}
       run: ${{ github.action_path }}/entrypoint.sh
 
-    - name: Post PR Comment
-      if: ${{ inputs.post-comment == 'true' && github.event_name == 'pull_request' }}
-      uses: actions/github-script@v7
+    - name: Report TODOs
+      if: ${{ inputs.job-summary == 'true' || (inputs.post-comment == 'true' && github.event_name == 'pull_request') }}
+      uses: actions/github-script@v9
+      env:
+        TODOS_JSON: ${{ runner.temp }}/todo-tree/todos.json
+        CHANGED_ONLY: ${{ inputs.changed-only }}
+        NEW_ONLY: ${{ inputs.new-only }}
+        UPDATE_COMMENT: ${{ inputs.update-comment }}
+        POST_COMMENT: ${{ inputs.post-comment == 'true' && github.event_name == 'pull_request' }}
+        JOB_SUMMARY: ${{ inputs.job-summary }}
       with:
         github-token: ${{ inputs.github-token }}
         script: |
@@ -108,7 +132,7 @@ runs:
 
           let todos;
           try {
-            todos = JSON.parse(fs.readFileSync('todos.json', 'utf8'));
+            todos = JSON.parse(fs.readFileSync(process.env.TODOS_JSON, 'utf8'));
           } catch (e) {
             console.log('No todos.json found or invalid JSON');
             return;
@@ -116,8 +140,12 @@ runs:
 
           const marker = '<!-- todo-tree-action -->';
           const header = '## Todo Tree Summary';
-          const changedOnly = '${{ inputs.changed-only }}' === 'true';
-          const newOnly = '${{ inputs.new-only }}' === 'true';
+          const changedOnly = process.env.CHANGED_ONLY === 'true';
+          const newOnly = process.env.NEW_ONLY === 'true';
+          const cell = (value) => String(value ?? '')
+            .replace(/\r?\n/g, ' ')
+            .replace(/\|/g, '\\|')
+            .replace(/@(?=[\w-])/g, '@\u200b');
           const sha = context.payload.pull_request?.head?.sha || context.sha;
 
           const priorityOrder = ['Critical', 'High', 'Medium', 'Low'];
@@ -156,8 +184,8 @@ runs:
             body += '| Priority | Tag | Location | Message |\n|---|---|---|---|\n';
             for (const item of items) {
               const emoji = priorityEmoji[item.priority] || '⚪';
-              const link = `https://github.com/${context.repo.owner}/${context.repo.repo}/blob/${sha}/${item.path}#L${item.line}`;
-              body += `| ${emoji} ${item.priority} | \`${item.tag}\` | [\`${item.path}:${item.line}\`](${link}) | ${item.message} |\n`;
+              const link = `https://github.com/${context.repo.owner}/${context.repo.repo}/blob/${sha}/${encodeURI(item.path)}#L${item.line}`;
+              body += `| ${emoji} ${item.priority} | \`${item.tag}\` | [\`${cell(item.path)}:${item.line}\`](${link}) | ${cell(item.message)} |\n`;
             }
             body += '\n';
           } else {
@@ -177,31 +205,48 @@ runs:
           body += `\n<sub>Last updated ${readableDate} · [todo-tree](https://github.com/alexandretrotel/todo-tree)</sub>`;
           body += `\n${marker}`;
 
-          const updateComment = '${{ inputs.update-comment }}' === 'true';
+          if (process.env.JOB_SUMMARY === 'true') {
+            await core.summary.addRaw(body.replace(marker, '')).write();
+          }
 
-          if (updateComment) {
-            const comments = await github.rest.issues.listComments({
+          if (process.env.POST_COMMENT !== 'true') {
+            return;
+          }
+
+          const updateComment = process.env.UPDATE_COMMENT === 'true';
+
+          try {
+            if (updateComment) {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                per_page: 100,
+              });
+              const existing = comments.find(c => c.body?.includes(marker));
+              if (existing) {
+                await github.rest.issues.updateComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  comment_id: existing.id,
+                  body
+                });
+                console.log('Updated existing comment');
+                return;
+              }
+            }
+
+            await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.issue.number,
+              body
             });
-            const existing = comments.data.find(c => c.body?.includes(marker));
-            if (existing) {
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: existing.id,
-                body
-              });
-              console.log('Updated existing comment');
+            console.log('Created new comment');
+          } catch (error) {
+            if (error.status === 403) {
+              core.warning('Could not post the PR comment: the token lacks write access (expected on pull requests from forks).');
               return;
             }
+            throw error;
           }
-
-          await github.rest.issues.createComment({
-            owner: context.repo.owner,
-            repo: context.repo.repo,
-            issue_number: context.issue.number,
-            body
-          });
-          console.log('Created new comment');
