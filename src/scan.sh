@@ -22,9 +22,9 @@ scan_path_json() {
     output=$(cd "$root" && "$TODO_TREE_BIN" "${TODO_TREE_SCAN_ARGS[@]}" "$scan_path")
 
     if [ -f "$root/$scan_path" ]; then
-        jq --arg file "${scan_path#./}" '.files[]?.path = $file' <<< "$output"
+        jq --arg file "${scan_path#./}" '.files[]?.path = $file' <<<"$output"
     elif [ "$scan_path" != "." ]; then
-        jq --arg prefix "${scan_path%/}" '.files[]?.path |= ($prefix + "/" + .)' <<< "$output"
+        jq --arg prefix "${scan_path%/}" '.files[]?.path |= ($prefix + "/" + .)' <<<"$output"
     else
         printf '%s\n' "$output"
     fi
@@ -54,18 +54,18 @@ scan_todos() {
 
         if [ ${#results[@]} -eq 0 ]; then
             log_info "No changed files to scan"
-            echo "$EMPTY_RESULT" > "$TODO_TREE_JSON"
+            echo "$EMPTY_RESULT" >"$TODO_TREE_JSON"
         else
             printf '%s\n' "${results[@]}" | jq -s '
                 {
                     files: (map(.files // []) | add),
                     summary: { total_count: (map(.summary.total_count // 0) | add) }
                 }
-            ' > "$TODO_TREE_JSON"
+            ' >"$TODO_TREE_JSON"
         fi
     else
         log_info "Scanning path: ${scan_path:-.}"
-        scan_path_json . "${scan_path:-.}" > "$TODO_TREE_JSON"
+        scan_path_json . "${scan_path:-.}" >"$TODO_TREE_JSON"
     fi
 
     log_success "Scan complete"

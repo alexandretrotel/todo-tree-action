@@ -8,15 +8,15 @@ install_todo_tree() {
     arch=$(uname -m)
     os=$(uname -s | tr '[:upper:]' '[:lower:]')
     case "$os" in
-        mingw*|msys*|cygwin*) os="windows" ;;
+        mingw* | msys* | cygwin*) os="windows" ;;
     esac
 
     local target
     case "$os/$arch" in
         linux/x86_64) target="x86_64-unknown-linux-gnu" ;;
-        linux/aarch64|linux/arm64) target="aarch64-unknown-linux-gnu" ;;
+        linux/aarch64 | linux/arm64) target="aarch64-unknown-linux-gnu" ;;
         darwin/x86_64) target="x86_64-apple-darwin" ;;
-        darwin/arm64|darwin/aarch64) target="aarch64-apple-darwin" ;;
+        darwin/arm64 | darwin/aarch64) target="aarch64-apple-darwin" ;;
         windows/x86_64) target="x86_64-pc-windows-msvc" ;;
         *)
             log_error "Unsupported platform: $os/$arch"
@@ -64,7 +64,7 @@ install_todo_tree() {
     rm -rf "$tmp_dir"
 
     if [ -n "$GITHUB_PATH" ]; then
-        dirname "$TODO_TREE_BIN" >> "$GITHUB_PATH"
+        dirname "$TODO_TREE_BIN" >>"$GITHUB_PATH"
     fi
 
     log_success "Installed $("$TODO_TREE_BIN" --version)"

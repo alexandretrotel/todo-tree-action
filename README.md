@@ -107,3 +107,12 @@ The PR comment groups items in a single table, sorted by priority, with an alert
 
 - Use `actions/checkout` with `fetch-depth: 0` when using `changed-only` or `new-only`
 - Grant `pull-requests: write` permission to post PR comments. On pull requests from forks the token is read-only, so the comment is skipped with a warning
+
+## Development
+
+Shell scripts are checked in CI with [ShellCheck](https://www.shellcheck.net/) and [shfmt](https://github.com/mvdan/sh). Run them locally with:
+
+```bash
+shellcheck entrypoint.sh src/*.sh
+shfmt --diff entrypoint.sh src/
+```

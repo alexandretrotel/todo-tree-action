@@ -10,13 +10,13 @@ get_changed_files() {
     git fetch origin "$base_ref" --depth=1 2>/dev/null || true
 
     local changed_files
-    changed_files=$(git diff --name-only --diff-filter=ACMRT "origin/$base_ref"..."$head_ref" 2>/dev/null || \
-                    git diff --name-only --diff-filter=ACMRT "origin/$base_ref" 2>/dev/null || \
-                    true)
+    changed_files=$(git diff --name-only --diff-filter=ACMRT "origin/$base_ref...$head_ref" 2>/dev/null ||
+        git diff --name-only --diff-filter=ACMRT "origin/$base_ref" 2>/dev/null ||
+        true)
 
     local patterns=()
     if [ -n "$include_patterns" ]; then
-        IFS=',' read -ra patterns <<< "$include_patterns"
+        IFS=',' read -ra patterns <<<"$include_patterns"
     fi
 
     local file pattern
@@ -28,12 +28,15 @@ get_changed_files() {
         fi
         for pattern in "${patterns[@]}"; do
             pattern=$(echo "$pattern" | xargs)
-            if [[ "$file" == $pattern || "$(basename "$file")" == $pattern ]]; then
-                printf '%s\n' "$file"
-                break
-            fi
+            # shellcheck disable=SC2254 # include patterns are globs
+            case "$file" in
+                $pattern | */$pattern)
+                    printf '%s\n' "$file"
+                    break
+                    ;;
+            esac
         done
-    done <<< "$changed_files"
+    done <<<"$changed_files"
 }
 
 find_new_todos() {
@@ -54,9 +57,9 @@ find_new_todos() {
 
     local base_json="$TODO_TREE_WORK_DIR/todos_base.json"
     if [ -e "$worktree_dir/$scan_path" ]; then
-        scan_path_json "$worktree_dir" "$scan_path" > "$base_json"
+        scan_path_json "$worktree_dir" "$scan_path" >"$base_json"
     else
-        echo "$EMPTY_RESULT" > "$base_json"
+        echo "$EMPTY_RESULT" >"$base_json"
     fi
 
     git worktree remove --force "$worktree_dir" 2>/dev/null || rm -rf "$worktree_dir"
@@ -73,7 +76,7 @@ find_new_todos() {
           ]
         | .summary.total_count = ([.files[].items | length] | add // 0)
         | .summary.new_only = true
-    ' "$TODO_TREE_JSON" "$base_json" > "$TODO_TREE_JSON.new"
+    ' "$TODO_TREE_JSON" "$base_json" >"$TODO_TREE_JSON.new"
 
     mv "$TODO_TREE_JSON.new" "$TODO_TREE_JSON"
     log_success "Filtered to new TODOs only"

@@ -1,4 +1,5 @@
 #!/bin/bash
+# shellcheck disable=SC2034 # used by entrypoint.sh after sourcing
 
 load_inputs() {
     TODO_TREE_VERSION="${INPUT_VERSION:-latest}"

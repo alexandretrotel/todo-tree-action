@@ -12,14 +12,14 @@ set_outputs() {
             echo "total=$total"
             echo "files_count=$files_count"
             echo "has_todos=$([ "$total" -gt 0 ] && echo 'true' || echo 'false')"
-        } >> "$GITHUB_OUTPUT"
+        } >>"$GITHUB_OUTPUT"
 
         local delimiter="todo_tree_json_${RANDOM}${RANDOM}"
         {
             echo "json<<$delimiter"
             cat "$TODO_TREE_JSON"
             echo "$delimiter"
-        } >> "$GITHUB_OUTPUT"
+        } >>"$GITHUB_OUTPUT"
     fi
 
     log_info "Found $total TODO(s) in $files_count file(s)"
