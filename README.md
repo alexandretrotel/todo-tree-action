@@ -9,8 +9,8 @@ GitHub Action that scans pull requests for TODO-style comments and posts a summa
 - Can show only TODOs newly introduced in the PR
 - Adds GitHub annotations on matching lines
 - Can fail the workflow based on rules (`fail-on-todos`, `fail-on-fixme`, `max-todos`)
-- Posts a new PR comment on every run
-- Supports Linux and macOS (x86_64 and arm64)
+- Keeps a single summary comment on the PR up to date
+- Supports Linux and macOS (x86_64 and arm64) and Windows (x86_64)
 
 ## Quick Start
 
@@ -31,7 +31,7 @@ jobs:
   scan-todos:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -57,6 +57,7 @@ jobs:
 | Input | Default | Notes |
 |-------|---------|-------|
 | `github-token` | `${{ github.token }}` | Token for PR comments |
+| `version` | `latest` | todo-tree version to install, e.g. `1.1.1` |
 | `path` | `.` | Root path to scan |
 | `tags` | _(all built-in tags, see below)_ | Comma-separated tags |
 | `include-patterns` | _(empty)_ | Include glob list |
@@ -105,4 +106,4 @@ The PR comment groups items in a single table, sorted by priority, with an alert
 ## Requirements
 
 - Use `actions/checkout` with `fetch-depth: 0` when using `changed-only` or `new-only`
-- Grant `pull-requests: write` permission to post PR comments
+- Grant `pull-requests: write` permission to post PR comments. On pull requests from forks the token is read-only, so the comment is skipped with a warning

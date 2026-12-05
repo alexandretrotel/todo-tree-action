@@ -1,5 +1,35 @@
 #!/bin/bash
 
+EMPTY_RESULT='{"files":[],"summary":{"total_count":0,"files_with_todos":0,"files_scanned":0,"tag_counts":{}}}'
+
+build_scan_args() {
+    local tags="$1"
+    local include_patterns="$2"
+    local exclude_patterns="$3"
+
+    TODO_TREE_SCAN_ARGS=(scan --json)
+    [ -n "$tags" ] && TODO_TREE_SCAN_ARGS+=(--tags "$tags")
+    [ -n "$include_patterns" ] && TODO_TREE_SCAN_ARGS+=(--include "$include_patterns")
+    [ -n "$exclude_patterns" ] && TODO_TREE_SCAN_ARGS+=(--exclude "$exclude_patterns")
+    return 0
+}
+
+scan_path_json() {
+    local root="$1"
+    local scan_path="${2:-.}"
+
+    local output
+    output=$(cd "$root" && "$TODO_TREE_BIN" "${TODO_TREE_SCAN_ARGS[@]}" "$scan_path")
+
+    if [ -f "$root/$scan_path" ]; then
+        jq --arg file "${scan_path#./}" '.files[]?.path = $file' <<< "$output"
+    elif [ "$scan_path" != "." ]; then
+        jq --arg prefix "${scan_path%/}" '.files[]?.path |= ($prefix + "/" + .)' <<< "$output"
+    else
+        printf '%s\n' "$output"
+    fi
+}
+
 scan_todos() {
     local scan_path="$1"
     local tags="$2"
@@ -9,63 +39,33 @@ scan_todos() {
     local base_ref="$6"
     local head_ref="$7"
 
-    local cmd=(./todo-tree scan --json)
-
-    if [ -n "$tags" ]; then
-        cmd+=(--tags "$tags")
-    fi
-
-    if [ -n "$include_patterns" ]; then
-        cmd+=(--include "$include_patterns")
-    fi
-
-    if [ -n "$exclude_patterns" ]; then
-        cmd+=(--exclude "$exclude_patterns")
-    fi
+    build_scan_args "$tags" "$include_patterns" "$exclude_patterns"
 
     if [ "$changed_only" = "true" ] && [ -n "$base_ref" ]; then
         log_info "Scanning only changed files..."
 
-        local changed_files
-        changed_files=$(get_changed_files "$base_ref" "$head_ref" "$include_patterns")
-
-        if [ -z "$changed_files" ]; then
-            log_info "No changed files to scan"
-            echo '{"files":[],"summary":{"total_count":0,"files_with_todos":0,"files_scanned":0,"tag_counts":{}}}' > todos.json
-            return 0
-        fi
-
-        log_info "Changed files: $changed_files"
-
         local results=()
-
-        for file in $changed_files; do
-            if [ -f "$file" ]; then
-                log_info "Scanning: $file"
-                local result
-                result=$("${cmd[@]}" "$file" 2>/dev/null || echo '{"files":[],"summary":{"total_count":0}}')
-                results+=("$result")
-            fi
-        done
+        local file
+        while IFS= read -r file; do
+            [ -f "$file" ] || continue
+            log_info "Scanning: $file"
+            results+=("$(scan_path_json . "$file")")
+        done < <(get_changed_files "$base_ref" "$head_ref" "$include_patterns")
 
         if [ ${#results[@]} -eq 0 ]; then
-            echo '{"files":[],"summary":{"total_count":0,"files_with_todos":0,"files_scanned":0,"tag_counts":{}}}' > todos.json
+            log_info "No changed files to scan"
+            echo "$EMPTY_RESULT" > "$TODO_TREE_JSON"
         else
             printf '%s\n' "${results[@]}" | jq -s '
                 {
                     files: (map(.files // []) | add),
                     summary: { total_count: (map(.summary.total_count // 0) | add) }
                 }
-            ' > todos.json
+            ' > "$TODO_TREE_JSON"
         fi
     else
         log_info "Scanning path: ${scan_path:-.}"
-        "${cmd[@]}" "${scan_path:-.}" > todos.json 2>/dev/null || echo '{"files":[],"summary":{"total_count":0,"files_with_todos":0,"files_scanned":0,"tag_counts":{}}}' > todos.json
-
-        if [ -n "$scan_path" ] && [ "$scan_path" != "." ]; then
-            local prefix="${scan_path%/}"
-            jq --arg prefix "$prefix" '.files[]?.path |= ($prefix + "/" + .)' todos.json > todos.json.tmp && mv todos.json.tmp todos.json
-        fi
+        scan_path_json . "${scan_path:-.}" > "$TODO_TREE_JSON"
     fi
 
     log_success "Scan complete"

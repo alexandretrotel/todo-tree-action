@@ -1,6 +1,7 @@
 #!/bin/bash
 
 load_inputs() {
+    TODO_TREE_VERSION="${INPUT_VERSION:-latest}"
     TODO_TREE_PATH="${INPUT_PATH:-.}"
     TODO_TREE_TAGS="${INPUT_TAGS:-}"
     TODO_TREE_INCLUDE_PATTERNS="${INPUT_INCLUDE_PATTERNS:-}"

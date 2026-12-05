@@ -18,7 +18,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -59,7 +59,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Create test file with FIXME
         run: |
@@ -94,7 +94,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Create multiple test files
         run: |
@@ -141,7 +141,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -181,7 +181,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Run action (with annotations)
         id: scan
@@ -198,6 +198,7 @@ jobs:
       - name: Verify annotation commands were emitted
         run: |
           source src/logging.sh
+          source src/paths.sh
           source src/annotations.sh
           generate_annotations 10 > annotations.log
 
@@ -221,14 +222,16 @@ jobs:
         include:
           - os: ubuntu-latest
             arch: x86_64
-          - os: macos-latest
-            arch: x86_64
-          - os: macos-14  # M1/ARM
+          - os: ubuntu-24.04-arm
             arch: aarch64
+          - os: macos-15-intel
+            arch: x86_64
+          - os: macos-latest
+            arch: arm64
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Show system info
         run: |
@@ -248,12 +251,67 @@ jobs:
           path: test-workspace
           post-comment: false
 
-      - name: Verify binary was installed
+      - name: Verify binary is on PATH and workspace is clean
         run: |
-          if [ -f "./todo-tree" ]; then
-            echo "✓ Binary installed successfully"
-            ./todo-tree --version || echo "Version check skipped"
-          else
-            echo "✗ Binary not found"
+          todo-tree --version
+          if [ -e ./todo-tree ] || [ -e ./todos.json ]; then
+            echo "Action wrote files into the workspace"
+            exit 1
+          fi
+
+  test-action-escaping:
+    name: Test Message Escaping
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Create test file with special characters
+        run: |
+          mkdir -p test-workspace
+          echo '// TODO: 100% done | ping @someone' > test-workspace/special.rs
+
+      - name: Run action
+        uses: ./
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: test-workspace
+          version: 1.1.1
+          post-comment: false
+
+      - name: Verify annotation escaping
+        run: |
+          source src/logging.sh
+          source src/paths.sh
+          source src/annotations.sh
+          generate_annotations 10 > annotations.log
+          cat annotations.log
+          grep -qF '::warning file=test-workspace/special.rs,line=1::TODO: 100%25 done | ping @someone' annotations.log
+
+  test-action-new-only:
+    name: Test New-Only Mode
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Run action (new only)
+        id: scan
+        uses: ./
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: fixtures
+          new-only: true
+          post-comment: false
+
+      - name: Verify existing fixture TODOs are not reported as new
+        run: |
+          if [ "${{ steps.scan.outputs.total }}" != "0" ]; then
+            echo "Expected 0 new TODOs, got ${{ steps.scan.outputs.total }}"
             exit 1
           fi
