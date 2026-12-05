@@ -14,6 +14,10 @@ set_outputs() {
             echo "has_todos=$([ "$total" -gt 0 ] && echo 'true' || echo 'false')"
         } >>"$GITHUB_OUTPUT"
 
+        if [ "$TODO_TREE_SARIF_ENABLED" = "true" ]; then
+            echo "sarif-file=$TODO_TREE_SARIF"
+        fi >>"$GITHUB_OUTPUT"
+
         local delimiter="todo_tree_json_${RANDOM}${RANDOM}"
         {
             echo "json<<$delimiter"

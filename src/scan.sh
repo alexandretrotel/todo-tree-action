@@ -1,71 +1,85 @@
 #!/bin/bash
 
-EMPTY_RESULT='{"files":[],"summary":{"total_count":0,"files_with_todos":0,"files_scanned":0,"tag_counts":{}}}'
-
 build_scan_args() {
     local tags="$1"
     local include_patterns="$2"
     local exclude_patterns="$3"
+    local since="$4"
 
-    TODO_TREE_SCAN_ARGS=(scan --json)
+    TODO_TREE_SCAN_ARGS=(scan)
     [ -n "$tags" ] && TODO_TREE_SCAN_ARGS+=(--tags "$tags")
     [ -n "$include_patterns" ] && TODO_TREE_SCAN_ARGS+=(--include "$include_patterns")
     [ -n "$exclude_patterns" ] && TODO_TREE_SCAN_ARGS+=(--exclude "$exclude_patterns")
+    [ -n "$since" ] && TODO_TREE_SCAN_ARGS+=(--since "$since")
     return 0
 }
 
-scan_path_json() {
-    local root="$1"
-    local scan_path="${2:-.}"
+prefix_paths() {
+    local scan_path="$1"
 
-    local output
-    output=$(cd "$root" && "$TODO_TREE_BIN" "${TODO_TREE_SCAN_ARGS[@]}" "$scan_path")
-
-    if [ -f "$root/$scan_path" ]; then
-        jq --arg file "${scan_path#./}" '.files[]?.path = $file' <<<"$output"
+    if [ -f "$scan_path" ]; then
+        jq --arg file "${scan_path#./}" '.files[]?.path = $file'
     elif [ "$scan_path" != "." ]; then
-        jq --arg prefix "${scan_path%/}" '.files[]?.path |= ($prefix + "/" + .)' <<<"$output"
+        jq --arg prefix "${scan_path%/}" '.files[]?.path |= ($prefix + "/" + .)'
     else
-        printf '%s\n' "$output"
+        cat
     fi
 }
 
+keep_changed_files() {
+    local changed_files="$1"
+    jq --arg changed "$changed_files" '
+        ($changed | split("\n") | map(select(length > 0))) as $keep
+        | .files = [.files[] | select(.path as $p | $keep | index($p))]
+        | .summary.total_count = ([.files[].items | length] | add // 0)
+        | .summary.files_with_todos = (.files | length)
+    '
+}
+
 scan_todos() {
-    local scan_path="$1"
+    local scan_path="${1:-.}"
     local tags="$2"
     local include_patterns="$3"
     local exclude_patterns="$4"
     local changed_only="$5"
-    local base_ref="$6"
-    local head_ref="$7"
+    local new_only="$6"
+    local base_ref="$7"
+    local sarif="$8"
 
-    build_scan_args "$tags" "$include_patterns" "$exclude_patterns"
+    local since=""
+    local changed_files=""
 
-    if [ "$changed_only" = "true" ] && [ -n "$base_ref" ]; then
-        log_info "Scanning only changed files..."
-
-        local results=()
-        local file
-        while IFS= read -r file; do
-            [ -f "$file" ] || continue
-            log_info "Scanning: $file"
-            results+=("$(scan_path_json . "$file")")
-        done < <(get_changed_files "$base_ref" "$head_ref" "$include_patterns")
-
-        if [ ${#results[@]} -eq 0 ]; then
-            log_info "No changed files to scan"
-            echo "$EMPTY_RESULT" >"$TODO_TREE_JSON"
+    if [ "$changed_only" = "true" ] || [ "$new_only" = "true" ]; then
+        if [ -z "$base_ref" ]; then
+            log_warning "No base branch (not a pull request); scanning everything"
+            changed_only="false"
+            new_only="false"
         else
-            printf '%s\n' "${results[@]}" | jq -s '
-                {
-                    files: (map(.files // []) | add),
-                    summary: { total_count: (map(.summary.total_count // 0) | add) }
-                }
-            ' >"$TODO_TREE_JSON"
+            fetch_base "$base_ref"
         fi
-    else
-        log_info "Scanning path: ${scan_path:-.}"
-        scan_path_json . "${scan_path:-.}" >"$TODO_TREE_JSON"
+    fi
+
+    if [ "$new_only" = "true" ]; then
+        since="origin/$base_ref"
+        log_info "Reporting only TODOs added since $since"
+    fi
+
+    build_scan_args "$tags" "$include_patterns" "$exclude_patterns" "$since"
+
+    log_info "Scanning path: $scan_path"
+    "$TODO_TREE_BIN" "${TODO_TREE_SCAN_ARGS[@]}" --format json "$scan_path" |
+        prefix_paths "$scan_path" >"$TODO_TREE_JSON"
+
+    if [ "$changed_only" = "true" ]; then
+        changed_files=$(get_changed_files "$base_ref")
+        log_info "Keeping TODOs in $(grep -c . <<<"$changed_files") changed file(s)"
+        keep_changed_files "$changed_files" <"$TODO_TREE_JSON" >"$TODO_TREE_JSON.tmp"
+        mv "$TODO_TREE_JSON.tmp" "$TODO_TREE_JSON"
+    fi
+
+    if [ "$sarif" = "true" ]; then
+        "$TODO_TREE_BIN" "${TODO_TREE_SCAN_ARGS[@]}" --format sarif "$scan_path" >"$TODO_TREE_SARIF"
+        log_info "SARIF written to $TODO_TREE_SARIF"
     fi
 
     log_success "Scan complete"

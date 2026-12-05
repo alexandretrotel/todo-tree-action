@@ -277,7 +277,6 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: test-workspace
-          version: 1.1.1
           post-comment: false
 
       - name: Verify annotation escaping
@@ -315,3 +314,25 @@ jobs:
             echo "Expected 0 new TODOs, got ${{ steps.scan.outputs.total }}"
             exit 1
           fi
+
+  test-action-sarif:
+    name: Test SARIF Output
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Run action (with SARIF)
+        id: scan
+        uses: ./
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: fixtures
+          sarif: true
+          post-comment: false
+
+      - name: Verify SARIF file
+        run: |
+          jq -e '.version == "2.1.0"' "${{ steps.scan.outputs.sarif-file }}"
+          jq -e '[.runs[0].results[].locations[0].physicalLocation.artifactLocation.uri] | index("fixtures/sample.rs")' "${{ steps.scan.outputs.sarif-file }}"

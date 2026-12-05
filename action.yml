@@ -56,9 +56,17 @@ inputs:
     required: false
     default: "true"
   max-annotations:
-    description: "Maximum number of annotations to show (GitHub limit is 50)"
+    description: "Maximum number of annotations to emit (GitHub shows at most 10 warnings per step)"
     required: false
-    default: "50"
+    default: "10"
+  sarif:
+    description: "Also write a SARIF file for GitHub code scanning (see the sarif-file output)"
+    required: false
+    default: "false"
+  job-summary:
+    description: "Write the TODO table to the workflow run's job summary"
+    required: false
+    default: "true"
   post-comment:
     description: "Post a summary comment on the PR"
     required: false
@@ -81,6 +89,9 @@ outputs:
   json:
     value: ${{ steps.scan.outputs.json }}
     description: "Full JSON output from todo-tree"
+  sarif-file:
+    value: ${{ steps.scan.outputs.sarif-file }}
+    description: "Path to the SARIF file, when sarif is enabled"
 
 runs:
   using: "composite"
@@ -101,16 +112,19 @@ runs:
         INPUT_MAX_TODOS: ${{ inputs.max-todos }}
         INPUT_SHOW_ANNOTATIONS: ${{ inputs.show-annotations }}
         INPUT_MAX_ANNOTATIONS: ${{ inputs.max-annotations }}
+        INPUT_SARIF: ${{ inputs.sarif }}
       run: ${{ github.action_path }}/entrypoint.sh
 
-    - name: Post PR Comment
-      if: ${{ inputs.post-comment == 'true' && github.event_name == 'pull_request' }}
+    - name: Report TODOs
+      if: ${{ inputs.job-summary == 'true' || (inputs.post-comment == 'true' && github.event_name == 'pull_request') }}
       uses: actions/github-script@v9
       env:
         TODOS_JSON: ${{ runner.temp }}/todo-tree/todos.json
         CHANGED_ONLY: ${{ inputs.changed-only }}
         NEW_ONLY: ${{ inputs.new-only }}
         UPDATE_COMMENT: ${{ inputs.update-comment }}
+        POST_COMMENT: ${{ inputs.post-comment == 'true' && github.event_name == 'pull_request' }}
+        JOB_SUMMARY: ${{ inputs.job-summary }}
       with:
         github-token: ${{ inputs.github-token }}
         script: |
@@ -190,6 +204,14 @@ runs:
 
           body += `\n<sub>Last updated ${readableDate} · [todo-tree](https://github.com/alexandretrotel/todo-tree)</sub>`;
           body += `\n${marker}`;
+
+          if (process.env.JOB_SUMMARY === 'true') {
+            await core.summary.addRaw(body.replace(marker, '')).write();
+          }
+
+          if (process.env.POST_COMMENT !== 'true') {
+            return;
+          }
 
           const updateComment = process.env.UPDATE_COMMENT === 'true';
 

@@ -23,12 +23,9 @@ main() {
         "$TODO_TREE_INCLUDE_PATTERNS" \
         "$TODO_TREE_EXCLUDE_PATTERNS" \
         "$TODO_TREE_CHANGED_ONLY" \
+        "$TODO_TREE_NEW_ONLY" \
         "$TODO_TREE_GITHUB_BASE_REF" \
-        "$TODO_TREE_GITHUB_HEAD_REF"
-
-    if [ "$TODO_TREE_NEW_ONLY" = "true" ]; then
-        find_new_todos "$TODO_TREE_GITHUB_BASE_REF" "$TODO_TREE_PATH"
-    fi
+        "$TODO_TREE_SARIF_ENABLED"
 
     if [ "$TODO_TREE_SHOW_ANNOTATIONS" = "true" ]; then
         generate_annotations "$TODO_TREE_MAX_ANNOTATIONS"
