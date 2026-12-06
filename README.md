@@ -33,7 +33,7 @@ Tags, include and exclude patterns are read from the repository's `.todorc` when
 | `path` | `.` | File or directory to scan |
 | `tags` | `.todorc` or built-in | Comma-separated tags |
 | `include` / `exclude` | | Comma-separated globs |
-| `baseline` | | Saved `todo-tree scan --json` output to ignore |
+| `baseline` | | Saved `todo-tree scan --format json` output to ignore |
 | `fail-on` | | Tags that fail the job, e.g. `FIXME,BUG` |
 | `max-todos` | | Fail when more TODOs are reported (`0` = any) |
 | `annotations` | `10` | Max line annotations; `0` disables them |

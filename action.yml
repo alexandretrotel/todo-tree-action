@@ -28,7 +28,7 @@ inputs:
     required: false
     default: ""
   baseline:
-    description: "Path to a saved `todo-tree scan --json` output; TODOs recorded in it are ignored"
+    description: "Path to a saved `todo-tree scan --format json` output; TODOs recorded in it are ignored"
     required: false
     default: ""
   fail-on:
