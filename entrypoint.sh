@@ -5,39 +5,34 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/src/logging.sh"
 source "$SCRIPT_DIR/src/paths.sh"
 source "$SCRIPT_DIR/src/install.sh"
-source "$SCRIPT_DIR/src/inputs.sh"
-source "$SCRIPT_DIR/src/diff.sh"
+source "$SCRIPT_DIR/src/git.sh"
 source "$SCRIPT_DIR/src/scan.sh"
 source "$SCRIPT_DIR/src/annotations.sh"
 source "$SCRIPT_DIR/src/output.sh"
 
 main() {
-    log_info "Starting Todo Tree Action..."
+    local scan_path="${INPUT_PATH:-.}"
+    local sarif="${INPUT_SARIF:-false}"
+    local annotations="${INPUT_ANNOTATIONS:-10}"
 
-    load_inputs
-    install_todo_tree "$TODO_TREE_VERSION"
-
-    scan_todos \
-        "$TODO_TREE_PATH" \
-        "$TODO_TREE_TAGS" \
-        "$TODO_TREE_INCLUDE_PATTERNS" \
-        "$TODO_TREE_EXCLUDE_PATTERNS" \
-        "$TODO_TREE_CHANGED_ONLY" \
-        "$TODO_TREE_NEW_ONLY" \
-        "$TODO_TREE_GITHUB_BASE_REF" \
-        "$TODO_TREE_SARIF_ENABLED"
-
-    if [ "$TODO_TREE_SHOW_ANNOTATIONS" = "true" ]; then
-        generate_annotations "$TODO_TREE_MAX_ANNOTATIONS"
-    fi
-
-    set_outputs
-
-    if ! check_fail_conditions "$TODO_TREE_FAIL_ON_TODOS" "$TODO_TREE_FAIL_ON_FIXME" "$TODO_TREE_MAX_TODOS"; then
+    if ! [[ "$annotations" =~ ^[0-9]+$ ]]; then
+        log_error "annotations must be a non-negative integer, got '$annotations'"
         exit 1
     fi
 
-    log_success "Todo Tree Action completed successfully"
+    resolve_scope "${INPUT_SCOPE:-new}" "${GITHUB_BASE_REF:-}"
+    install_todo_tree "${INPUT_VERSION:-latest}"
+    scan_todos "$scan_path" "$TODO_TREE_SCOPE" "${GITHUB_BASE_REF:-}" "$sarif"
+
+    if [ "$annotations" -gt 0 ]; then
+        generate_annotations "$annotations"
+    fi
+
+    set_outputs "$sarif"
+
+    if ! check_fail_conditions "${INPUT_FAIL_ON:-}" "${INPUT_MAX_TODOS:-}"; then
+        exit 1
+    fi
 }
 
 main "$@"

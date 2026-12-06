@@ -1,6 +1,6 @@
 # Todo Tree Action
 
-Find TODO-style comments in pull requests with [todo-tree](https://github.com/alexandretrotel/todo-tree), then annotate them, summarize them in a PR comment, and optionally fail the build.
+Report the TODO-style comments a pull request adds, using [todo-tree](https://github.com/alexandretrotel/todo-tree): line annotations, one PR comment kept up to date, a job summary, and optional SARIF and build failures.
 
 ## Usage
 
@@ -16,54 +16,57 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: alexandretrotel/todo-tree-action@v2
         with:
-          fetch-depth: 0
-      - uses: alexandretrotel/todo-tree-action@v1
-        with:
-          new-only: true
-          fail-on-fixme: true
+          fail-on: FIXME,BUG
 ```
 
-`fetch-depth: 0` is needed for `changed-only` and `new-only`. On pull requests from forks the token is read-only, so the comment is skipped with a warning.
+By default only TODOs on lines the pull request adds are reported, and the PR comment is created only once there is something to report. The action fetches the base branch history itself, so the default shallow checkout works. On other events (`push`, `schedule`, ...) the whole repository is scanned. On pull requests from forks the token is read-only, so the comment is skipped with a warning.
+
+Tags, include and exclude patterns are read from the repository's `.todorc` when the inputs are empty.
 
 ## Inputs
 
 | Input | Default | Description |
 |-------|---------|-------------|
-| `github-token` | `${{ github.token }}` | Token for PR comments |
-| `version` | `latest` | todo-tree version to install |
-| `path` | `.` | Root path to scan |
-| `tags` | all 17 built-in tags | Comma-separated tags |
-| `include-patterns` / `exclude-patterns` | | Glob lists |
-| `changed-only` | `false` | Scan only files changed by the PR |
-| `new-only` | `false` | Report only TODOs on lines the PR adds |
-| `fail-on-todos` | `false` | Fail if any TODO is found |
-| `fail-on-fixme` | `false` | Fail if a `FIXME` or `BUG` is found |
-| `max-todos` | | Fail if the count exceeds this value |
-| `show-annotations` | `true` | Add line annotations |
-| `max-annotations` | `10` | GitHub shows at most 10 per step |
+| `scope` | `new` | On pull requests: `new` (added lines), `changed` (touched files) or `all` |
+| `path` | `.` | File or directory to scan |
+| `tags` | `.todorc` or built-in | Comma-separated tags |
+| `include` / `exclude` | | Comma-separated globs |
+| `baseline` | | Saved `todo-tree scan --json` output to ignore |
+| `fail-on` | | Tags that fail the job, e.g. `FIXME,BUG` |
+| `max-todos` | | Fail when more TODOs are reported (`0` = any) |
+| `annotations` | `10` | Max line annotations; `0` disables them |
+| `comment` | `true` | Keep one PR comment up to date |
+| `job-summary` | `true` | Write the table to the job summary |
 | `sarif` | `false` | Write a SARIF file |
-| `job-summary` | `true` | Write a table to the job summary |
-| `post-comment` | `true` | Post a PR summary comment |
-| `update-comment` | `true` | Update that comment instead of posting a new one |
+| `version` | `latest` | todo-tree version, e.g. `3.0.0` |
+| `github-token` | `${{ github.token }}` | Token for the PR comment |
 
 ## Outputs
 
-`total`, `files_count`, `has_todos`, `json` (raw todo-tree output), and `sarif-file` (when `sarif: true`).
+| Output | Description |
+|--------|-------------|
+| `total` | Number of TODOs reported |
+| `files` | Number of files with reported TODOs |
+| `scope` | Scope used (`all` outside pull requests) |
+| `json-file` | Path to the todo-tree JSON report |
+| `sarif-file` | Path to the SARIF file, when `sarif: true` |
 
 ## Code scanning
 
 ```yaml
 permissions:
+  contents: read
+  pull-requests: write
   security-events: write
 
 steps:
   - uses: actions/checkout@v7
   - id: todos
-    uses: alexandretrotel/todo-tree-action@v1
+    uses: alexandretrotel/todo-tree-action@v2
     with:
       sarif: true
-      post-comment: false
   - uses: github/codeql-action/upload-sarif@v4
     with:
       sarif_file: ${{ steps.todos.outputs.sarif-file }}
@@ -71,3 +74,5 @@ steps:
 ```
 
 Code scanning is free for public repositories. Private repositories need GitHub Advanced Security.
+
+Upgrading from v1? See the [changelog](CHANGELOG.md).

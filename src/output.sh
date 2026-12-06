@@ -1,59 +1,56 @@
 #!/bin/bash
 
 set_outputs() {
-    local total
-    total=$(jq -r '.summary.total_count // 0' "$TODO_TREE_JSON")
+    local sarif="$1"
 
-    local files_count
-    files_count=$(jq -r '.files | length' "$TODO_TREE_JSON" 2>/dev/null || echo "0")
+    local total files
+    total=$(jq -r '.summary.total_count // 0' "$TODO_TREE_JSON")
+    files=$(jq -r '.files | length' "$TODO_TREE_JSON")
 
     if [ -n "$GITHUB_OUTPUT" ]; then
         {
             echo "total=$total"
-            echo "files_count=$files_count"
-            echo "has_todos=$([ "$total" -gt 0 ] && echo 'true' || echo 'false')"
-        } >>"$GITHUB_OUTPUT"
-
-        if [ "$TODO_TREE_SARIF_ENABLED" = "true" ]; then
-            echo "sarif-file=$TODO_TREE_SARIF"
-        fi >>"$GITHUB_OUTPUT"
-
-        local delimiter="todo_tree_json_${RANDOM}${RANDOM}"
-        {
-            echo "json<<$delimiter"
-            cat "$TODO_TREE_JSON"
-            echo "$delimiter"
+            echo "files=$files"
+            echo "scope=$TODO_TREE_SCOPE"
+            echo "json-file=$TODO_TREE_JSON"
+            if [ "$sarif" = "true" ]; then
+                echo "sarif-file=$TODO_TREE_SARIF"
+            fi
         } >>"$GITHUB_OUTPUT"
     fi
 
-    log_info "Found $total TODO(s) in $files_count file(s)"
+    log_info "Found $total TODO(s) in $files file(s)"
 }
 
 check_fail_conditions() {
-    local fail_on_todos="$1"
-    local fail_on_fixme="$2"
-    local max_todos="$3"
+    local fail_on="$1"
+    local max_todos="$2"
+    local failed=0
 
-    local total
-    total=$(jq -r '.summary.total_count // 0' "$TODO_TREE_JSON")
-
-    local fixme_count
-    fixme_count=$(jq -r '[.files[]?.items[]? | select(.tag == "FIXME" or .tag == "BUG")] | length' "$TODO_TREE_JSON" 2>/dev/null || echo "0")
-
-    if [ "$fail_on_todos" = "true" ] && [ "$total" -gt 0 ]; then
-        log_error "Found $total TODO(s). Failing as requested."
-        return 1
+    if [ -n "$fail_on" ]; then
+        local matches
+        matches=$(jq -r --arg tags "$fail_on" '
+            ($tags | ascii_upcase | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))) as $fail
+            | [.files[]?.items[]? | select(.tag | ascii_upcase | IN($fail[]))] | length
+        ' "$TODO_TREE_JSON")
+        if [ "$matches" -gt 0 ]; then
+            log_error "Found $matches item(s) tagged $fail_on"
+            failed=1
+        fi
     fi
 
-    if [ "$fail_on_fixme" = "true" ] && [ "$fixme_count" -gt 0 ]; then
-        log_error "Found $fixme_count FIXME/BUG comment(s). Failing as requested."
-        return 1
+    if [ -n "$max_todos" ]; then
+        if ! [[ "$max_todos" =~ ^[0-9]+$ ]]; then
+            log_error "max-todos must be a non-negative integer, got '$max_todos'"
+            return 1
+        fi
+        local total
+        total=$(jq -r '.summary.total_count // 0' "$TODO_TREE_JSON")
+        if [ "$total" -gt "$max_todos" ]; then
+            log_error "Found $total TODO(s), more than max-todos ($max_todos)"
+            failed=1
+        fi
     fi
 
-    if [ -n "$max_todos" ] && [ "$total" -gt "$max_todos" ]; then
-        log_error "Found $total TODOs, exceeding maximum of $max_todos. Failing."
-        return 1
-    fi
-
-    return 0
+    return "$failed"
 }
