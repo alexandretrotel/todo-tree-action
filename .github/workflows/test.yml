@@ -19,8 +19,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Create test files with TODOs
         run: |
@@ -45,13 +43,11 @@ jobs:
       - name: Run action (basic scan)
         uses: ./
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: test-workspace
           tags: TODO,FIXME,BUG,HACK
-          include-patterns: "*.rs,*.ts"
-          show-annotations: true
-          post-comment: false
-          fail-on-todos: false
+          include: "*.rs,*.ts"
+          scope: all
+          comment: false
 
   test-action-fail-conditions:
     name: Test Fail Conditions
@@ -71,10 +67,10 @@ jobs:
         uses: ./
         continue-on-error: true
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: test-workspace
-          fail-on-fixme: true
-          post-comment: false
+          scope: all
+          fail-on: fixme,bug
+          comment: false
 
       - name: Check that action failed
         if: steps.action.outcome != 'failure'
@@ -107,30 +103,31 @@ jobs:
         id: scan
         uses: ./
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: test-workspace
-          post-comment: false
+          scope: all
+          comment: false
 
       - name: Verify outputs
         run: |
           echo "Total: ${{ steps.scan.outputs.total }}"
-          echo "Files: ${{ steps.scan.outputs.files_count }}"
-          echo "Has TODOs: ${{ steps.scan.outputs.has_todos }}"
+          echo "Files: ${{ steps.scan.outputs.files }}"
 
           if [ "${{ steps.scan.outputs.total }}" != "3" ]; then
             echo "Expected 3 TODOs, got ${{ steps.scan.outputs.total }}"
             exit 1
           fi
 
-          if [ "${{ steps.scan.outputs.files_count }}" != "3" ]; then
-            echo "Expected 3 files, got ${{ steps.scan.outputs.files_count }}"
+          if [ "${{ steps.scan.outputs.files }}" != "3" ]; then
+            echo "Expected 3 files, got ${{ steps.scan.outputs.files }}"
             exit 1
           fi
 
-          if [ "${{ steps.scan.outputs.has_todos }}" != "true" ]; then
-            echo "Expected has_todos to be true"
+          if [ "${{ steps.scan.outputs.scope }}" != "all" ]; then
+            echo "Expected scope all, got ${{ steps.scan.outputs.scope }}"
             exit 1
           fi
+
+          jq -e '.summary.total_count == 3' "${{ steps.scan.outputs.json-file }}"
 
           echo "✓ All outputs are correct"
 
@@ -142,8 +139,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Create test files across priorities
         run: |
@@ -171,9 +166,8 @@ jobs:
       - name: Run action (post comment)
         uses: ./
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: test-workspace
-          post-comment: true
+          scope: all
 
   test-action-annotations:
     name: Test GitHub Annotations
@@ -187,13 +181,11 @@ jobs:
         id: scan
         uses: ./
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: fixtures
+          scope: all
           tags: TODO,FIXME
-          show-annotations: true
-          max-annotations: 10
-          post-comment: false
-          fail-on-todos: false
+          annotations: 10
+          comment: false
 
       - name: Verify annotation commands were emitted
         run: |
@@ -247,9 +239,9 @@ jobs:
       - name: Run action
         uses: ./
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: test-workspace
-          post-comment: false
+          scope: all
+          comment: false
 
       - name: Verify binary is on PATH and workspace is clean
         run: |
@@ -275,9 +267,9 @@ jobs:
       - name: Run action
         uses: ./
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: test-workspace
-          post-comment: false
+          scope: all
+          comment: false
 
       - name: Verify annotation escaping
         run: |
@@ -296,20 +288,21 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Run action (new only)
         id: scan
         uses: ./
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: fixtures
-          new-only: true
-          post-comment: false
+          comment: false
 
       - name: Verify existing fixture TODOs are not reported as new
         run: |
+          if [ "${{ steps.scan.outputs.scope }}" != "new" ]; then
+            echo "Expected default scope new, got ${{ steps.scan.outputs.scope }}"
+            exit 1
+          fi
+
           if [ "${{ steps.scan.outputs.total }}" != "0" ]; then
             echo "Expected 0 new TODOs, got ${{ steps.scan.outputs.total }}"
             exit 1
@@ -327,10 +320,10 @@ jobs:
         id: scan
         uses: ./
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: fixtures
+          scope: all
           sarif: true
-          post-comment: false
+          comment: false
 
       - name: Verify SARIF file
         run: |
