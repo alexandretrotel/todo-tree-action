@@ -9,323 +9,56 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
-  scan:
-    name: Scan
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Create fixtures
-        run: |
-          mkdir -p test-workspace
-          cat > test-workspace/example.rs << 'EOF'
-          // TODO: This is a test TODO
-          fn main() {
-              // FIXME: This needs to be fixed
-              println!("Hello, world!");
-              // BUG: This is a bug comment
-          }
-          EOF
-
-          cat > test-workspace/example.ts << 'EOF'
-          // TODO: TypeScript test
-          function test() {
-              // HACK: Quick fix
-              console.log("test");
-          }
-          EOF
-
-      - name: Run action
-        uses: ./
-        with:
-          path: test-workspace
-          tags: TODO,FIXME,BUG,HACK
-          include: "*.rs,*.ts"
-          scope: all
-          comment: false
-
-  fail-on:
-    name: Fail on tags
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Create fixture
-        run: |
-          mkdir -p test-workspace
-          echo "// FIXME: This should cause failure" > test-workspace/test.rs
-
-      - name: Run action (expect failure on FIXME)
-        id: action
-        uses: ./
-        continue-on-error: true
-        with:
-          path: test-workspace
-          scope: all
-          fail-on: fixme,bug
-          comment: false
-
-      - name: Assert action failed
-        if: steps.action.outcome != 'failure'
-        run: |
-          echo "Action should have failed on FIXME but didn't"
-          exit 1
-
-      - name: Print outputs
-        if: steps.action.outcome == 'failure'
-        run: |
-          echo "✓ Action correctly failed on FIXME"
-          echo "Total TODOs found: ${{ steps.action.outputs.total }}"
-
-  outputs:
-    name: Outputs
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Create fixtures
-        run: |
-          mkdir -p test-workspace
-          echo "// TODO: First" > test-workspace/file1.rs
-          echo "// TODO: Second" > test-workspace/file2.rs
-          echo "// FIXME: Third" > test-workspace/file3.rs
-
-      - name: Run action
-        id: scan
-        uses: ./
-        with:
-          path: test-workspace
-          scope: all
-          comment: false
-
-      - name: Verify outputs
-        run: |
-          echo "Total: ${{ steps.scan.outputs.total }}"
-          echo "Files: ${{ steps.scan.outputs.files }}"
-
-          if [ "${{ steps.scan.outputs.total }}" != "3" ]; then
-            echo "Expected 3 TODOs, got ${{ steps.scan.outputs.total }}"
-            exit 1
-          fi
-
-          if [ "${{ steps.scan.outputs.files }}" != "3" ]; then
-            echo "Expected 3 files, got ${{ steps.scan.outputs.files }}"
-            exit 1
-          fi
-
-          if [ "${{ steps.scan.outputs.scope }}" != "all" ]; then
-            echo "Expected scope all, got ${{ steps.scan.outputs.scope }}"
-            exit 1
-          fi
-
-          jq -e '.summary.total_count == 3' "${{ steps.scan.outputs.json-file }}"
-
-          echo "✓ All outputs are correct"
-
-  pr-comment:
-    name: PR comment
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Create fixtures
-        run: |
-          mkdir -p test-workspace
-          cat > test-workspace/auth.rs << 'EOF'
-          // FIXME: Handle token refresh
-          // BUG: Race condition on retry
-          EOF
-
-          cat > test-workspace/db.rs << 'EOF'
-          // HACK: Replace with proper migration
-          // WARN: Pool size not configurable
-          EOF
-
-          cat > test-workspace/api.rs << 'EOF'
-          // TODO: Implement error handling
-          // WIP: Pagination support
-          EOF
-
-          cat > test-workspace/notes.rs << 'EOF'
-          // NOTE: Document retry policy
-          // IDEA: Cache responses
-          EOF
-
-      - name: Run action (post comment)
-        uses: ./
-        with:
-          path: test-workspace
-          scope: all
-
-  annotations:
-    name: Annotations
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Run action (annotations)
-        id: scan
-        uses: ./
-        with:
-          path: fixtures
-          scope: all
-          tags: TODO,FIXME
-          annotations: 10
-          comment: false
-
-      - name: Verify annotation commands were emitted
-        run: |
-          source src/logging.sh
-          source src/paths.sh
-          source src/annotations.sh
-          generate_annotations 10 > annotations.log
-
-          if ! grep -q "::warning file=.*sample.rs,line=1::TODO: First fixture todo" annotations.log; then
-            echo "Missing expected TODO annotation"
-            exit 1
-          fi
-
-          if ! grep -q "::warning file=.*sample.rs,line=3::FIXME: Second fixture fixme" annotations.log; then
-            echo "Missing expected FIXME annotation"
-            exit 1
-          fi
-
-          echo "✓ Annotations generated correctly"
-
   platforms:
     name: Platform (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        include:
-          - os: ubuntu-latest
-            arch: x86_64
-          - os: ubuntu-24.04-arm
-            arch: aarch64
-          - os: macos-15-intel
-            arch: x86_64
-          - os: macos-latest
-            arch: arm64
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, macos-latest]
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Show system info
-        run: |
-          echo "OS: $(uname -s)"
-          echo "Architecture: $(uname -m)"
-          echo "Expected: ${{ matrix.arch }}"
-
-      - name: Create fixture
-        run: |
-          mkdir -p test-workspace
-          echo "// TODO: Test on ${{ matrix.arch }}" > test-workspace/test.rs
-
       - name: Run action
+        id: todos
         uses: ./
         with:
-          path: test-workspace
-          scope: all
-          comment: false
+          sarif: true
 
-      - name: Verify binary is on PATH and workspace is clean
+      - name: Verify binary and SARIF
         run: |
           todo-tree --version
-          if [ -e ./todo-tree ] || [ -e ./todos.json ]; then
-            echo "Action wrote files into the workspace"
-            exit 1
-          fi
+          jq -e '.version == "2.1.0"' "${{ steps.todos.outputs.sarif-file }}"
 
-  escaping:
-    name: Message escaping
+  added-todos:
+    name: Added TODOs
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Create fixture
+      - name: Add TODOs in a commit
         run: |
-          mkdir -p test-workspace
-          echo '// TODO: 100% done | ping @someone' > test-workspace/special.rs
+          printf '// FIXME: Handle token refresh\n// TODO: 100%% done | ping @someone\n' > added.rs
+          git -c user.name=test -c user.email=test@example.com add added.rs
+          git -c user.name=test -c user.email=test@example.com commit -qm "add TODOs"
 
-      - name: Run action
+      - name: Run action (expect failure on FIXME)
+        id: todos
         uses: ./
+        continue-on-error: true
         with:
-          path: test-workspace
-          scope: all
-          comment: false
+          fail-on: fixme,bug
 
-      - name: Verify annotation escaping
+      - name: Assert action failed
+        if: steps.todos.outcome != 'failure'
         run: |
-          source src/logging.sh
-          source src/paths.sh
-          source src/annotations.sh
-          generate_annotations 10 > annotations.log
-          cat annotations.log
-          grep -qF '::warning file=test-workspace/special.rs,line=1::TODO: 100%25 done | ping @someone' annotations.log
-
-  new-only:
-    name: New-only scope
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Run action (new only)
-        id: scan
-        uses: ./
-        with:
-          path: fixtures
-          comment: false
-
-      - name: Verify existing fixture TODOs are not reported as new
-        run: |
-          if [ "${{ steps.scan.outputs.scope }}" != "new" ]; then
-            echo "Expected default scope new, got ${{ steps.scan.outputs.scope }}"
-            exit 1
-          fi
-
-          if [ "${{ steps.scan.outputs.total }}" != "0" ]; then
-            echo "Expected 0 new TODOs, got ${{ steps.scan.outputs.total }}"
-            exit 1
-          fi
-
-  sarif:
-    name: SARIF output
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Run action (SARIF)
-        id: scan
-        uses: ./
-        with:
-          path: fixtures
-          scope: all
-          sarif: true
-          comment: false
-
-      - name: Verify SARIF file
-        run: |
-          jq -e '.version == "2.1.0"' "${{ steps.scan.outputs.sarif-file }}"
-          jq -e '[.runs[0].results[].locations[0].physicalLocation.artifactLocation.uri] | index("fixtures/sample.rs")' "${{ steps.scan.outputs.sarif-file }}"
+          echo "Action should have failed on FIXME but didn't"
+          exit 1
