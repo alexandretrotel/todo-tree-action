@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 3.0.0
+
+The action does one thing: keep a pull request comment listing the TODOs the pull request adds. It can also fail the job on tags and write SARIF. Everything else is a single `todo-tree` command in a `run:` step.
+
+### Breaking Changes
+
+| v2 | v3 |
+|----|----|
+| `scope: new` | always on pull requests |
+| `scope: changed` / `scope: all` | removed |
+| `path`, `tags`, `include`, `exclude` | `.todorc.json` |
+| `baseline` | removed: only added TODOs are reported |
+| `max-todos` | removed |
+| `annotations`, `job-summary` | removed: see the PR comment |
+| `comment: false` | run `todo-tree scan` in a `run:` step instead |
+| `version` | removed: each action release pins a todo-tree version (4.0.0) |
+| `total`, `files`, `scope`, `json-file` outputs | removed |
+
+- The PR comment table has `Tag`, `Location` and `Message` columns, in file order. The priority column is gone.
+- Only Linux and macOS runners are supported.
+
 ## 2.0.0
 
 Pull requests now report only the TODOs they add, with defaults taken from todo-tree 3 and the repository's `.todorc`.
