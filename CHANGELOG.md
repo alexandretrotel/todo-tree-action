@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The action runs todo-tree 5.0.0 (was 4.0.0). todo-tree 5 rejects old `.todorc.json` keys such as `require_colon` and `no_color`, and a comma-separated string for `tags`, `include` or `exclude`. See the [todo-tree 5.0.0 changelog](https://github.com/alexandretrotel/todo-tree/blob/main/CHANGELOG.md#todo-tree-500) to migrate your config.
 
+### Changed
+
+- The PR comment lists TODOs by tag priority, most urgent first (`FIXME`, `BUG`, `ERROR`, then `HACK`, `WARN`, `WARNING`, `FIX`, then `TODO` and custom tags, then `NOTE`, `XXX`, `INFO`, `DOCS`, `PERF`, `TEST`, `IDEA`). Within a priority, TODOs keep file order.
+
 ## 3.0.0
 
 The action does one thing: keep a pull request comment listing the TODOs the pull request adds. It can also fail the job on tags and write SARIF. Everything else is a single `todo-tree` command in a `run:` step.

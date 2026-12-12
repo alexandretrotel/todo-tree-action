@@ -6,7 +6,11 @@ module.exports = async ({ github, context, core }, jsonFile) => {
     .replace(/\r?\n/g, ' ')
     .replace(/\|/g, '\\|')
     .replace(/@(?=[\w-])/g, '@\u200b');
-  const items = todos.files.flatMap(file => file.items.map(item => ({ ...item, path: file.path })));
+  const priority = { FIXME: 0, BUG: 0, ERROR: 0, HACK: 1, WARN: 1, WARNING: 1, FIX: 1, NOTE: 3, XXX: 3, INFO: 3, DOCS: 3, PERF: 3, TEST: 3, IDEA: 3 };
+  const rank = (tag) => priority[tag.toUpperCase()] ?? 2;
+  const items = todos.files
+    .flatMap(file => file.items.map(item => ({ ...item, path: file.path })))
+    .sort((a, b) => rank(a.tag) - rank(b.tag));
 
   let body = '## Todo Tree\n\n';
   if (items.length > 0) {
