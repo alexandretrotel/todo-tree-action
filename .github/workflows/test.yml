@@ -1,9 +1,9 @@
-name: Test Action
+name: Test
 
 on:
   push:
     branches:
-        - main
+      - main
   pull_request:
   workflow_dispatch:
 
@@ -12,15 +12,15 @@ permissions:
   pull-requests: write
 
 jobs:
-  test-action-basic:
-    name: Test Basic Action
+  scan:
+    name: Scan
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Create test files with TODOs
+      - name: Create fixtures
         run: |
           mkdir -p test-workspace
           cat > test-workspace/example.rs << 'EOF'
@@ -40,7 +40,7 @@ jobs:
           }
           EOF
 
-      - name: Run action (basic scan)
+      - name: Run action
         uses: ./
         with:
           path: test-workspace
@@ -49,20 +49,20 @@ jobs:
           scope: all
           comment: false
 
-  test-action-fail-conditions:
-    name: Test Fail Conditions
+  fail-on:
+    name: Fail on tags
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Create test file with FIXME
+      - name: Create fixture
         run: |
           mkdir -p test-workspace
           echo "// FIXME: This should cause failure" > test-workspace/test.rs
 
-      - name: Run action (should fail on FIXME)
+      - name: Run action (expect failure on FIXME)
         id: action
         uses: ./
         continue-on-error: true
@@ -72,34 +72,34 @@ jobs:
           fail-on: fixme,bug
           comment: false
 
-      - name: Check that action failed
+      - name: Assert action failed
         if: steps.action.outcome != 'failure'
         run: |
           echo "Action should have failed on FIXME but didn't"
           exit 1
 
-      - name: Verify outputs
+      - name: Print outputs
         if: steps.action.outcome == 'failure'
         run: |
           echo "✓ Action correctly failed on FIXME"
           echo "Total TODOs found: ${{ steps.action.outputs.total }}"
 
-  test-action-outputs:
-    name: Test Action Outputs
+  outputs:
+    name: Outputs
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Create multiple test files
+      - name: Create fixtures
         run: |
           mkdir -p test-workspace
           echo "// TODO: First" > test-workspace/file1.rs
           echo "// TODO: Second" > test-workspace/file2.rs
           echo "// FIXME: Third" > test-workspace/file3.rs
 
-      - name: Run action and capture outputs
+      - name: Run action
         id: scan
         uses: ./
         with:
@@ -131,16 +131,16 @@ jobs:
 
           echo "✓ All outputs are correct"
 
-  test-action-comment-render:
-    name: Test PR Comment Render
+  pr-comment:
+    name: PR comment
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
 
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Create test files across priorities
+      - name: Create fixtures
         run: |
           mkdir -p test-workspace
           cat > test-workspace/auth.rs << 'EOF'
@@ -169,15 +169,15 @@ jobs:
           path: test-workspace
           scope: all
 
-  test-action-annotations:
-    name: Test GitHub Annotations
+  annotations:
+    name: Annotations
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Run action (with annotations)
+      - name: Run action (annotations)
         id: scan
         uses: ./
         with:
@@ -206,8 +206,8 @@ jobs:
 
           echo "✓ Annotations generated correctly"
 
-  test-architecture-detection:
-    name: Test on ${{ matrix.arch }}
+  platforms:
+    name: Platform (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -222,7 +222,7 @@ jobs:
             arch: arm64
 
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v7
 
       - name: Show system info
@@ -231,7 +231,7 @@ jobs:
           echo "Architecture: $(uname -m)"
           echo "Expected: ${{ matrix.arch }}"
 
-      - name: Create test file
+      - name: Create fixture
         run: |
           mkdir -p test-workspace
           echo "// TODO: Test on ${{ matrix.arch }}" > test-workspace/test.rs
@@ -251,15 +251,15 @@ jobs:
             exit 1
           fi
 
-  test-action-escaping:
-    name: Test Message Escaping
+  escaping:
+    name: Message escaping
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Create test file with special characters
+      - name: Create fixture
         run: |
           mkdir -p test-workspace
           echo '// TODO: 100% done | ping @someone' > test-workspace/special.rs
@@ -280,13 +280,13 @@ jobs:
           cat annotations.log
           grep -qF '::warning file=test-workspace/special.rs,line=1::TODO: 100%25 done | ping @someone' annotations.log
 
-  test-action-new-only:
-    name: Test New-Only Mode
+  new-only:
+    name: New-only scope
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
 
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v7
 
       - name: Run action (new only)
@@ -308,15 +308,15 @@ jobs:
             exit 1
           fi
 
-  test-action-sarif:
-    name: Test SARIF Output
+  sarif:
+    name: SARIF output
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Run action (with SARIF)
+      - name: Run action (SARIF)
         id: scan
         uses: ./
         with:
