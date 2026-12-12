@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Run ShellCheck
-        run: shellcheck --version && shellcheck entrypoint.sh src/*.sh
+        run: shellcheck --version && shellcheck scan.sh
 
   shfmt:
     name: shfmt
@@ -36,4 +36,4 @@ jobs:
           chmod +x "$RUNNER_TEMP/shfmt"
 
       - name: Check formatting
-        run: '"$RUNNER_TEMP/shfmt" --diff entrypoint.sh src/'
+        run: '"$RUNNER_TEMP/shfmt" --diff scan.sh'
