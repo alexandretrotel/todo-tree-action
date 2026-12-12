@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eo pipefail
 
-TODO_TREE_VERSION=4.0.0
+TODO_TREE_VERSION=5.0.0
 
 work_dir="${RUNNER_TEMP:-/tmp}/todo-tree"
 json="$work_dir/todos.json"
