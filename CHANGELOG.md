@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 4.0.0
+
+### Breaking Changes
+
+- The action runs todo-tree 5.0.0 (was 4.0.0). todo-tree 5 rejects old `.todorc.json` keys such as `require_colon` and `no_color`, and a comma-separated string for `tags`, `include` or `exclude`. See the [todo-tree 5.0.0 changelog](https://github.com/alexandretrotel/todo-tree/blob/main/CHANGELOG.md#todo-tree-500) to migrate your config.
+
 ## 3.0.0
 
 The action does one thing: keep a pull request comment listing the TODOs the pull request adds. It can also fail the job on tags and write SARIF. Everything else is a single `todo-tree` command in a `run:` step.

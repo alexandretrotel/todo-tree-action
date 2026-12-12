@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: alexandretrotel/todo-tree-action@v3
+      - uses: alexandretrotel/todo-tree-action@v4
         with:
           fail-on: FIXME,BUG
 ```
@@ -44,7 +44,7 @@ permissions:
 steps:
   - uses: actions/checkout@v7
   - id: todos
-    uses: alexandretrotel/todo-tree-action@v3
+    uses: alexandretrotel/todo-tree-action@v4
     with:
       sarif: true
   - uses: github/codeql-action/upload-sarif@v4
