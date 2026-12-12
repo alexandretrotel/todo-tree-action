@@ -1,5 +1,5 @@
 name: "Todo Tree Action"
-description: "Report TODO comments added by a pull request, with annotations, a PR comment and optional SARIF"
+description: "Comment on pull requests with the TODOs they add, optionally failing on tags or writing SARIF"
 author: "Alexandre Trotel"
 
 branding:
@@ -7,76 +7,20 @@ branding:
   color: "blue"
 
 inputs:
-  scope:
-    description: "Which TODOs to report on pull requests: new (lines the PR adds), changed (files the PR touches) or all. Other events always scan everything"
-    required: false
-    default: "new"
-  path:
-    description: "File or directory to scan"
-    required: false
-    default: "."
-  tags:
-    description: "Comma-separated tags to search for (e.g. TODO,FIXME). Empty uses .todorc or todo-tree's built-in tags"
-    required: false
-    default: ""
-  include:
-    description: "Comma-separated glob patterns to include (e.g. *.rs,*.ts)"
-    required: false
-    default: ""
-  exclude:
-    description: "Comma-separated glob patterns to exclude (e.g. vendor/**,*.min.js)"
-    required: false
-    default: ""
-  baseline:
-    description: "Path to a saved `todo-tree scan --format json` output; TODOs recorded in it are ignored"
-    required: false
-    default: ""
   fail-on:
-    description: "Comma-separated tags that fail the job when reported (e.g. FIXME,BUG)"
+    description: "Comma-separated tags that fail the job when added (e.g. FIXME,BUG)"
     required: false
     default: ""
-  max-todos:
-    description: "Fail the job when more than this many TODOs are reported (0 = any TODO fails; empty = no limit)"
-    required: false
-    default: ""
-  annotations:
-    description: "Maximum number of line annotations (GitHub shows at most 10 per step; 0 disables them)"
-    required: false
-    default: "10"
-  comment:
-    description: "Keep one PR comment up to date with the reported TODOs. It is only created once there is something to report"
-    required: false
-    default: "true"
-  job-summary:
-    description: "Write the TODO table to the job summary"
-    required: false
-    default: "true"
   sarif:
     description: "Write a SARIF file for GitHub code scanning (see the sarif-file output)"
     required: false
     default: "false"
-  version:
-    description: "todo-tree version to install (e.g. 3.0.0), or latest"
-    required: false
-    default: "latest"
   github-token:
     description: "Token used to post the PR comment"
     required: false
     default: ${{ github.token }}
 
 outputs:
-  total:
-    value: ${{ steps.scan.outputs.total }}
-    description: "Number of TODOs reported"
-  files:
-    value: ${{ steps.scan.outputs.files }}
-    description: "Number of files with reported TODOs"
-  scope:
-    value: ${{ steps.scan.outputs.scope }}
-    description: "Scope actually used (new, changed or all)"
-  json-file:
-    value: ${{ steps.scan.outputs.json-file }}
-    description: "Path to the todo-tree JSON report"
   sarif-file:
     value: ${{ steps.scan.outputs.sarif-file }}
     description: "Path to the SARIF file, when sarif is true"
@@ -88,97 +32,22 @@ runs:
       id: scan
       shell: bash
       env:
-        INPUT_SCOPE: ${{ inputs.scope }}
-        INPUT_PATH: ${{ inputs.path }}
-        INPUT_TAGS: ${{ inputs.tags }}
-        INPUT_INCLUDE: ${{ inputs.include }}
-        INPUT_EXCLUDE: ${{ inputs.exclude }}
-        INPUT_BASELINE: ${{ inputs.baseline }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
-        INPUT_MAX_TODOS: ${{ inputs.max-todos }}
-        INPUT_ANNOTATIONS: ${{ inputs.annotations }}
         INPUT_SARIF: ${{ inputs.sarif }}
-        INPUT_VERSION: ${{ inputs.version }}
-      run: ${{ github.action_path }}/entrypoint.sh
+      run: ${{ github.action_path }}/scan.sh
 
-    - name: Report TODOs
-      if: ${{ !cancelled() && steps.scan.outputs.json-file != '' && (inputs.job-summary == 'true' || (inputs.comment == 'true' && github.event_name == 'pull_request')) }}
+    - name: Comment on the pull request
+      if: ${{ github.event_name == 'pull_request' && steps.scan.outputs.json-file != '' }}
       uses: actions/github-script@v9
-      env:
-        TODOS_JSON: ${{ steps.scan.outputs.json-file }}
-        SCOPE: ${{ steps.scan.outputs.scope }}
-        COMMENT: ${{ inputs.comment == 'true' && github.event_name == 'pull_request' }}
-        JOB_SUMMARY: ${{ inputs.job-summary }}
       with:
         github-token: ${{ inputs.github-token }}
-        script: |
-          const fs = require('fs');
+        script: await require('${{ github.action_path }}/comment.js')({ github, context, core }, '${{ steps.scan.outputs.json-file }}')
 
-          const todos = JSON.parse(fs.readFileSync(process.env.TODOS_JSON, 'utf8'));
-          const marker = '<!-- todo-tree-action -->';
-          const scopeNote = {
-            new: 'added in this pull request',
-            changed: 'in files changed by this pull request',
-            all: 'in the repository',
-          }[process.env.SCOPE] || '';
-          const cell = (value) => String(value ?? '')
-            .replace(/\r?\n/g, ' ')
-            .replace(/\|/g, '\\|')
-            .replace(/@(?=[\w-])/g, '@\u200b');
-          const sha = context.payload.pull_request?.head?.sha || context.sha;
-          const priorityOrder = ['Critical', 'High', 'Medium', 'Low'];
-          const priorityEmoji = { Critical: '🔴', High: '🟠', Medium: '🟡', Low: '🟢' };
-
-          const items = (todos.files || []).flatMap(file =>
-            (file.items || []).map(item => ({ ...item, path: file.path, priority: item.priority || 'Medium' })));
-          items.sort((a, b) => priorityOrder.indexOf(a.priority) - priorityOrder.indexOf(b.priority));
-          const files = new Set(items.map(i => i.path)).size;
-
-          let body = '## Todo Tree\n\n';
-          if (items.length > 0) {
-            const critical = items.filter(i => i.priority === 'Critical').length;
-            body += `> [!WARNING]\n> **${items.length}** TODO(s) across **${files}** file(s) ${scopeNote}`;
-            body += critical > 0 ? `, **${critical} critical**\n\n` : '\n\n';
-            body += '| Priority | Tag | Location | Message |\n|---|---|---|---|\n';
-            for (const item of items) {
-              const emoji = priorityEmoji[item.priority] || '⚪';
-              const link = `https://github.com/${context.repo.owner}/${context.repo.repo}/blob/${sha}/${encodeURI(item.path)}#L${item.line}`;
-              body += `| ${emoji} ${item.priority} | \`${item.tag}\` | [\`${cell(item.path)}:${item.line}\`](${link}) | ${cell(item.message)} |\n`;
-            }
-          } else {
-            body += `No TODOs ${scopeNote}.\n`;
-          }
-          body += `\n<sub>Updated for ${sha.slice(0, 7)} · [todo-tree](https://github.com/alexandretrotel/todo-tree)</sub>\n`;
-
-          if (process.env.JOB_SUMMARY === 'true') {
-            await core.summary.addRaw(body).write();
-          }
-
-          if (process.env.COMMENT !== 'true') {
-            return;
-          }
-
-          const repo = { owner: context.repo.owner, repo: context.repo.repo };
-          try {
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              ...repo,
-              issue_number: context.issue.number,
-              per_page: 100,
-            });
-            const existing = comments.find(c => c.body?.includes(marker));
-            if (existing) {
-              await github.rest.issues.updateComment({ ...repo, comment_id: existing.id, body: body + marker });
-              core.info('Updated the PR comment');
-            } else if (items.length > 0) {
-              await github.rest.issues.createComment({ ...repo, issue_number: context.issue.number, body: body + marker });
-              core.info('Posted a PR comment');
-            } else {
-              core.info('Nothing to report; no PR comment posted');
-            }
-          } catch (error) {
-            if (error.status === 403) {
-              core.warning('Could not post the PR comment: the token lacks write access (expected on pull requests from forks).');
-              return;
-            }
-            throw error;
-          }
+    - name: Check fail-on
+      if: ${{ steps.scan.outputs.fail-status != '0' }}
+      shell: bash
+      env:
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        echo "::error::Found TODOs tagged $FAIL_ON"
+        exit 1
